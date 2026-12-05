@@ -7,10 +7,12 @@ Authors: Ching-Tsun Chou
 module
 
 public import Cslib.Computability.Automata.DA.Buchi
+public import Cslib.Computability.Automata.DA.RabinPair
 public import Cslib.Computability.Automata.NA.BuchiEquiv
 public import Cslib.Computability.Automata.NA.BuchiInter
 public import Cslib.Computability.Automata.NA.Concat
 public import Cslib.Computability.Automata.NA.Loop
+public import Cslib.Computability.Automata.NA.SafraConstruction.Correctness
 public import Cslib.Computability.Automata.NA.Sum
 public import Cslib.Computability.Languages.Congruences.BuchiCongruence
 public import Cslib.Computability.Languages.ExampleEventuallyZero
@@ -257,9 +259,24 @@ theorem IsRegular.compl {Symbol : Type} [Inhabited Symbol] {p : ωLanguage Symbo
   have := Language.IsRegular.congr_fin_index (c := na.BuchiCongruence)
   grind [buchiFamily, IsRegular.hmul, IsRegular.omegaPow]
 
+/-- The ω-language accepted by a finite-state deterministic Rabin automaton is ω-regular. -/
+theorem IsRegular.of_da_rabin {State : Type} [Finite State] (da : DA.Rabin State Symbol) :
+    (language da).IsRegular := by
+  rw [DA.Rabin.rabin_language_eq_iSup_rabinPair]
+  refine IsRegular.iSup fun pr _ => ?_
+  rw [← DA.RabinPair.toBuchiNA_language_eq]
+  exact ⟨State × Bool, inferInstance, _, rfl⟩
+
 /-- McNaughton's Theorem. -/
-proof_wanted IsRegular.iff_da_muller {p : ωLanguage Symbol} :
+theorem IsRegular.iff_da_rabin {p : ωLanguage Symbol} :
     p.IsRegular ↔
-    ∃ (State : Type) (_ : Finite State) (da : DA.Muller State Symbol), language da = p
+    ∃ (State : Type) (_ : Finite State) (da : DA.Rabin State Symbol), language da = p := by
+  constructor
+  · rintro ⟨State, _, na, rfl⟩
+    have : Finite (SafraConstruction.macroDA na).reachable :=
+      (SafraConstruction.macroDA_reachable_finite na).to_subtype
+    exact ⟨_, this, _, SafraConstruction.macroDA_reachable_language_eq na⟩
+  · rintro ⟨State, _, da, rfl⟩
+    exact IsRegular.of_da_rabin da
 
 end Cslib.ωLanguage
