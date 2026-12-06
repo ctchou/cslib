@@ -9,6 +9,8 @@ module
 public import Cslib.Foundations.Relation.Basic
 public import Cslib.Foundations.Semantics.LTS.OmegaExecution
 
+public import Mathlib.Order.Atoms
+public import Mathlib.Order.Atoms.Finite
 import Mathlib.Data.Set.Finite.Lattice
 
 /-! # Tests about Konig's lemma
@@ -18,16 +20,14 @@ import Mathlib.Data.Set.Finite.Lattice
 
 namespace Relation
 
-open Cslib
-
 variable {α : Type*}
 
 def reachableFrom (r : α → α → Prop) (a : α) : Set α :=
   {b | ReflTransGen r a b}
 
-theorem weak_konig (r : α → α → Prop) (hfin : ∀ a, (successors r a).Finite)
+theorem konig_lemma (r : α → α → Prop) (hfin : ∀ a, (successors r a).Finite)
     (a0 : α) (hinf : (reachableFrom r a0).Infinite) :
-    ∃ as : ωSequence α, as 0 = a0 ∧ ∀ k, r (as k) (as (k + 1)) := by
+    ∃ as : ℕ → α, as 0 = a0 ∧ ∀ k, r (as k) (as (k + 1)) := by
   -- an element reaching infinitely many elements has a successor that does too
   have step (a : {a // (reachableFrom r a).Infinite}) :
       ∃ b, r a b ∧ (reachableFrom r b).Infinite := by
@@ -39,9 +39,26 @@ theorem weak_konig (r : α → α → Prop) (hfin : ∀ a, (successors r a).Fini
     · exact Or.inr (Set.mem_biUnion hab hbc)
   let as (n : ℕ) : {a // (reachableFrom r a).Infinite} :=
     Nat.rec ⟨a0, hinf⟩ (fun _ a ↦ ⟨(step a).choose, (step a).choose_spec.right⟩) n
-  exact ⟨⟨fun n ↦ (as n).val⟩, rfl, fun n ↦ (step (as n)).choose_spec.left⟩
+  exact ⟨fun n ↦ (as n).val, rfl, fun n ↦ (step (as n)).choose_spec.left⟩
 
 end Relation
+
+section MathlibKonig
+
+variable {α : Type*}
+
+theorem exists_seq_covby_of_forall_covby_finite' [PartialOrder α] [IsStronglyAtomic α]
+    {b : α} (hfin : ∀ (a : α), {x : α | a ⋖ x}.Finite) (hb : (Set.Ici b).Infinite) :
+    ∃ (f : ℕ → α), f 0 = b ∧ ∀ (i : ℕ), f i ⋖ f (i + 1) := by
+  have hinf : (Relation.reachableFrom (· ⋖ ·) b).Infinite := by
+    intro hR
+    obtain ⟨a, ha, hmax⟩ := (hR.inter_of_left {a | (Set.Ici a).Infinite}).exists_maximal
+      ⟨b, .refl, hb⟩
+    obtain ⟨c, hac, hc⟩ := exists_covby_infinite_Ici_of_infinite_Ici ha.right (hfin a)
+    exact hac.lt.not_ge (hmax ⟨ha.left.tail hac, hc⟩ hac.le)
+  exact Relation.konig_lemma (· ⋖ ·) hfin b hinf
+
+end MathlibKonig
 
 namespace Cslib.LTS
 
@@ -69,7 +86,7 @@ theorem konig_weak [Finite Symbol] (lts : LTS State Symbol) [lts.ImageFinite]
   have hsub : lts.reachableFrom init ⊆ Relation.reachableFrom r init := by
     rintro t ⟨μs, hmtr⟩
     exact hreach hmtr
-  obtain ⟨ss, h0, hss⟩ := Relation.weak_konig r hfin init (hinfinite.mono hsub)
-  exact ⟨ss, ⟨fun n ↦ (hss n).choose⟩, fun n ↦ (hss n).choose_spec, h0⟩
+  obtain ⟨ss, h0, hss⟩ := Relation.konig_lemma r hfin init (hinfinite.mono hsub)
+  exact ⟨⟨ss⟩, ⟨fun n ↦ (hss n).choose⟩, fun n ↦ (hss n).choose_spec, h0⟩
 
 end Cslib.LTS
