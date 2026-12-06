@@ -11,7 +11,6 @@ public import Cslib.Computability.Automata.NA.Basic
 public import Cslib.Computability.Automata.NA.SafraConstruction.Tree
 public import Cslib.Foundations.Semantics.LTS.SetImage
 import Mathlib.Data.Set.Finite.List
-import Mathlib.Order.KonigLemma
 import Mathlib.SetTheory.Cardinal.NatCard
 
 /-! # Specification of the Safra construction
@@ -205,86 +204,18 @@ variable {State Symbol : Type*}
 def reachableFrom (lts : LTS State Symbol) (s : State) : Set State :=
   {s' | lts.CanReach s s'}
 
-/-- A finite path of length `n` starting from the state `s`. -/
-@[ext]
-structure FinPath (lts : LTS State Symbol) (s : State) (n : ℕ) where
-  /-- The `n + 1` states along the path. -/
-  states : Fin (n + 1) → State
-  /-- The `n` labels along the path. -/
-  labels : Fin n → Symbol
-  /-- The path starts at `s`. -/
-  start : states 0 = s
-  /-- Consecutive states are related by transitions with the corresponding labels. -/
-  trans : ∀ k : Fin n, lts.Tr (states k.castSucc) (labels k) (states k.succ)
-
-namespace FinPath
-
-variable {lts : LTS State Symbol} {s : State}
-
-/-- Restricting a finite path to an initial segment. -/
-def restrict {i j : ℕ} (h : i ≤ j) (p : lts.FinPath s j) : lts.FinPath s i where
-  states k := p.states (Fin.castLE (Nat.succ_le_succ h) k)
-  labels k := p.labels (Fin.castLE h k)
-  start := p.start
-  trans k := p.trans (Fin.castLE h k)
-
-instance : Subsingleton (lts.FinPath s 0) where
-  allEq p q := by
-    ext k
-    · obtain rfl : k = 0 := Fin.fin_one_eq_zero k
-      exact p.start.trans q.start.symm
-    · exact k.elim0
-
-/-- If `lts` is image-finite and `Symbol` is finite, then each path has only finitely many
-one-step extensions. -/
-theorem restrict_fiber_finite [Finite Symbol] [lts.ImageFinite] {i : ℕ} (a : lts.FinPath s i) :
-    {b : lts.FinPath s (i + 1) | b.restrict (Nat.le_add_right i 1) = a}.Finite := by
-  let g (b : lts.FinPath s (i + 1)) : Symbol × State :=
-    (b.labels (Fin.last i), b.states (Fin.last (i + 1)))
-  have hlast {b : lts.FinPath s (i + 1)} (hb : b.restrict (Nat.le_add_right i 1) = a)
-      (k : Fin (i + 1)) : b.states k.castSucc = a.states k :=
-    congrArg (fun p ↦ p.states k) hb
-  have hlab {b : lts.FinPath s (i + 1)} (hb : b.restrict (Nat.le_add_right i 1) = a)
-      (k : Fin i) : b.labels k.castSucc = a.labels k :=
-    congrArg (fun p ↦ p.labels k) hb
-  refine Set.Finite.of_finite_image (f := g) ?_ fun b1 hb1 b2 hb2 heq ↦ ?_
-  · refine Set.Finite.subset (s := ⋃ μ, (fun t ↦ (μ, t)) '' lts.image (a.states (Fin.last i)) μ)
-      (Set.finite_iUnion fun μ ↦ (Set.toFinite _).image _) ?_
-    rintro _ ⟨b, hb, rfl⟩
-    refine Set.mem_iUnion.mpr ⟨b.labels (Fin.last i), b.states (Fin.last (i + 1)), ?_, rfl⟩
-    have htr := b.trans (Fin.last i)
-    rwa [hlast hb] at htr
-  · obtain ⟨hl, hs⟩ := Prod.mk.inj heq
-    ext k
-    · induction k using Fin.lastCases with
-      | last => exact hs
-      | cast k => exact (hlast hb1 k).trans (hlast hb2 k).symm
-    · induction k using Fin.lastCases with
-      | last => exact hl
-      | cast k => exact (hlab hb1 k).trans (hlab hb2 k).symm
-
-instance finite [Finite Symbol] [lts.ImageFinite] (n : ℕ) : Finite (lts.FinPath s n) := by
-  induction n with
-  | zero => infer_instance
-  | succ n ih =>
-    refine Set.finite_univ_iff.mp ((Set.finite_iUnion fun a ↦ restrict_fiber_finite a).subset ?_)
-    intro b _
-    exact Set.mem_iUnion.mpr ⟨b.restrict (Nat.le_add_right n 1), rfl⟩
-
-/-- Every multistep transition gives rise to a finite path with the same endpoints. -/
-theorem exists_of_mTr {μs : List Symbol} {t : State} (h : lts.MTr s μs t) :
-    ∃ p : lts.FinPath s μs.length, p.states (Fin.last _) = t := by
-  induction h with
-  | @refl s => exact ⟨⟨fun _ ↦ s, Fin.elim0, rfl, fun k ↦ k.elim0⟩, rfl⟩
-  | @stepL s1 μ s2 μs s3 htr _ ih =>
-    obtain ⟨p, hp⟩ := ih
-    refine ⟨⟨Fin.cons s1 p.states, Fin.cons μ p.labels, rfl, fun k ↦ ?_⟩, ?_⟩
-    · induction k using Fin.cases with
-      | zero => simpa [p.start] using htr
-      | succ k => simpa [← Fin.succ_castSucc] using p.trans k
-    · simpa [← Fin.succ_last] using hp
-
-end FinPath
+/-- If infinitely many states are reachable from `s` in an image-finite LTS with finitely many
+labels, then `s` has a successor from which infinitely many states are reachable. -/
+theorem exists_tr_reachableFrom_infinite [Finite Symbol] (lts : LTS State Symbol)
+    [lts.ImageFinite] {s : State} (h : (lts.reachableFrom s).Infinite) :
+    ∃ μ t, lts.Tr s μ t ∧ (lts.reachableFrom t).Infinite := by
+  by_contra! hfin
+  refine h (((Set.finite_singleton s).union (Set.finite_iUnion fun μ ↦
+    (Set.toFinite (lts.image s μ)).biUnion fun t ht ↦ hfin μ t ht)).subset ?_)
+  rintro u ⟨μs, hmtr⟩
+  cases hmtr with
+  | refl => exact Or.inl rfl
+  | stepL htr hmtr => exact Or.inr (Set.mem_iUnion.mpr ⟨_, Set.mem_biUnion htr ⟨_, hmtr⟩⟩)
 
 /-- König's lemma: if infinitely many states are reachable from `init` in an image-finite LTS
 with finitely many labels, then there is an infinite execution starting from `init`. -/
@@ -292,24 +223,11 @@ theorem konig_weak [Finite Symbol] (lts : LTS State Symbol) [lts.ImageFinite]
     (init : State) (hinfinite : (lts.reachableFrom init).Infinite) :
     ∃ (states : ωSequence State) (labels : ωSequence Symbol),
       lts.OmegaExecution states labels ∧ states 0 = init := by
-  have hne (i : ℕ) : Nonempty (lts.FinPath init i) := by
-    by_contra hemp
-    refine hinfinite (Set.Finite.subset (s := ⋃ n ∈ Set.Iio i,
-      Set.range fun p : lts.FinPath init n ↦ p.states (Fin.last n))
-      ((Set.finite_Iio i).biUnion fun n _ ↦ Set.finite_range _) ?_)
-    rintro t ⟨μs, hmtr⟩
-    obtain ⟨p, rfl⟩ := FinPath.exists_of_mTr hmtr
-    have hlt : μs.length < i := by
-      by_contra hge
-      exact hemp ⟨p.restrict (Nat.le_of_not_lt hge)⟩
-    exact Set.mem_biUnion hlt ⟨p, rfl⟩
-  obtain ⟨f, hf⟩ := exists_seq_forall_proj_of_forall_finite (α := lts.FinPath init)
-    (fun h p ↦ p.restrict h) (fun _ _ ↦ rfl) (fun _ _ _ _ _ _ ↦ rfl)
-    fun _ a ↦ FinPath.restrict_fiber_finite a
-  refine ⟨⟨fun n ↦ (f n).states (Fin.last n)⟩, ⟨fun n ↦ (f (n + 1)).labels (Fin.last n)⟩,
-    fun n ↦ ?_, (f 0).start⟩
-  have htr := (f (n + 1)).trans (Fin.last n)
-  rwa [show (f (n + 1)).states (Fin.last n).castSucc = (f n).states (Fin.last n) from
-    congrArg (fun p ↦ p.states (Fin.last n)) (hf (Nat.le_succ n))] at htr
+  let S := {s // (lts.reachableFrom s).Infinite}
+  have step (s : S) := lts.exists_tr_reachableFrom_infinite s.property
+  let ss (n : ℕ) : S := Nat.rec (motive := fun _ ↦ S) ⟨init, hinfinite⟩
+    (fun _ s ↦ ⟨(step s).choose_spec.choose, (step s).choose_spec.choose_spec.right⟩) n
+  exact ⟨⟨fun n ↦ (ss n).val⟩, ⟨fun n ↦ (step (ss n)).choose⟩,
+    fun n ↦ (step (ss n)).choose_spec.choose_spec.left, rfl⟩
 
 end Cslib.LTS
