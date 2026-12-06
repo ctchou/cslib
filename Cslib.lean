@@ -48,6 +48,7 @@ public import Cslib.Computability.Automata.NA.SafraConstruction.Completeness
 public import Cslib.Computability.Automata.NA.SafraConstruction.Correctness
 public import Cslib.Computability.Automata.NA.SafraConstruction.DeepLeft
 public import Cslib.Computability.Automata.NA.SafraConstruction.Implementation
+public import Cslib.Computability.Automata.NA.SafraConstruction.Konig
 public import Cslib.Computability.Automata.NA.SafraConstruction.SafraSpec
 public import Cslib.Computability.Automata.NA.SafraConstruction.Soundness
 public import Cslib.Computability.Automata.NA.SafraConstruction.Tree

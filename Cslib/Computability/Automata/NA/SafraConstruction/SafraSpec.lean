@@ -196,38 +196,3 @@ theorem macro_mtr_states (hs : SafraSpec na mda) (ms : MacroState State) (as : L
     exact ih (ms := mda.tr ms a)
 
 end Cslib.SafraConstruction
-
-namespace Cslib.LTS
-
-variable {State Symbol : Type*}
-
-def reachableFrom (lts : LTS State Symbol) (s : State) : Set State :=
-  {s' | lts.CanReach s s'}
-
-/-- If infinitely many states are reachable from `s` in an image-finite LTS with finitely many
-labels, then `s` has a successor from which infinitely many states are reachable. -/
-theorem exists_tr_reachableFrom_infinite [Finite Symbol] (lts : LTS State Symbol)
-    [lts.ImageFinite] {s : State} (h : (lts.reachableFrom s).Infinite) :
-    ∃ μ t, lts.Tr s μ t ∧ (lts.reachableFrom t).Infinite := by
-  by_contra! hfin
-  refine h (((Set.finite_singleton s).union (Set.finite_iUnion fun μ ↦
-    (Set.toFinite (lts.image s μ)).biUnion fun t ht ↦ hfin μ t ht)).subset ?_)
-  rintro u ⟨μs, hmtr⟩
-  cases hmtr with
-  | refl => exact Or.inl rfl
-  | stepL htr hmtr => exact Or.inr (Set.mem_iUnion.mpr ⟨_, Set.mem_biUnion htr ⟨_, hmtr⟩⟩)
-
-/-- König's lemma: if infinitely many states are reachable from `init` in an image-finite LTS
-with finitely many labels, then there is an infinite execution starting from `init`. -/
-theorem konig_weak [Finite Symbol] (lts : LTS State Symbol) [lts.ImageFinite]
-    (init : State) (hinfinite : (lts.reachableFrom init).Infinite) :
-    ∃ (states : ωSequence State) (labels : ωSequence Symbol),
-      lts.OmegaExecution states labels ∧ states 0 = init := by
-  let S := {s // (lts.reachableFrom s).Infinite}
-  have step (s : S) := lts.exists_tr_reachableFrom_infinite s.property
-  let ss (n : ℕ) : S := Nat.rec (motive := fun _ ↦ S) ⟨init, hinfinite⟩
-    (fun _ s ↦ ⟨(step s).choose_spec.choose, (step s).choose_spec.choose_spec.right⟩) n
-  exact ⟨⟨fun n ↦ (ss n).val⟩, ⟨fun n ↦ (step (ss n)).choose⟩,
-    fun n ↦ (step (ss n)).choose_spec.choose_spec.left, rfl⟩
-
-end Cslib.LTS
