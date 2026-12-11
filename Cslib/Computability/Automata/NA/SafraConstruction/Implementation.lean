@@ -22,7 +22,9 @@ variable {State Symbol : Type*}
 
 namespace MacroState
 
-noncomputable abbrev kidHost (ms : MacroState State) (s : ms.states) : List ℕ :=
+/-- `ms.newHost s` returns the path to a new kid of `ms.host s` that is to the right of
+all its existing kids. -/
+noncomputable abbrev newHost (ms : MacroState State) (s : ms.states) : List ℕ :=
   let host := ms.host s
   host ++ [(Tree.kidsAt ms.safraTree host).ncard]
 
@@ -31,19 +33,19 @@ def nextHosts (ms : MacroState State) (na : NA.Buchi State Symbol) (a : Symbol)
   { x : List ℕ | ∃ s, na.Tr s a s' ∧
     ∃ h : s ∈ ms.states,
       (s' ∉ na.accept ∧ x = ms.host ⟨s, h⟩) ∨
-      (s' ∈ na.accept ∧ x = ms.kidHost ⟨s, h⟩) }
+      (s' ∈ na.accept ∧ x = ms.newHost ⟨s, h⟩) }
 
 theorem nextHosts_nonempty (ms : MacroState State) (na : NA.Buchi State Symbol) (a : Symbol)
     (s' : State) (h : s' ∈ na.setImage ms.states a) : (ms.nextHosts na a s').Nonempty := by
   obtain ⟨s, hs, htr⟩ := LTS.mem_setImage.mp h
   by_cases hacc : s' ∈ na.accept
-  · exact ⟨ms.kidHost ⟨s, hs⟩, s, htr, hs, .inr ⟨hacc, rfl⟩⟩
+  · exact ⟨ms.newHost ⟨s, hs⟩, s, htr, hs, .inr ⟨hacc, rfl⟩⟩
   · exact ⟨ms.host ⟨s, hs⟩, s, htr, hs, .inl ⟨hacc, rfl⟩⟩
 
 theorem nextHosts_finite [Finite State] (ms : MacroState State) (na : NA.Buchi State Symbol)
     (a : Symbol) (s' : State) : (ms.nextHosts na a s').Finite := by
   refine ((finite_range ms.host).union
-    (finite_range fun s : ms.states => ms.kidHost s)).subset ?_
+    (finite_range fun s : ms.states => ms.newHost s)).subset ?_
   rintro x ⟨s, -, hs, (⟨-, rfl⟩ | ⟨-, rfl⟩)⟩
   · exact .inl ⟨⟨s, hs⟩, rfl⟩
   · exact .inr ⟨⟨s, hs⟩, rfl⟩
@@ -218,7 +220,7 @@ theorem step_stableTree [Finite State] (ms : MacroState State) (na : NA.Buchi St
 theorem mem_next_trim_safraTree [Finite State] (ms : MacroState State)
     (na : NA.Buchi State Symbol) (a : Symbol) {p : List ℕ}
     (hp : p ∈ (ms.next na a).trim.safraTree) :
-    p ∈ ms.safraTree ∨ ∃ u : ms.states, p = ms.kidHost u := by
+    p ∈ ms.safraTree ∨ ∃ u : ms.states, p = ms.newHost u := by
   obtain ⟨_, ⟨w, rfl⟩, hpw⟩ := hp
   have hpw : p <+: (ms.next na a).host w := hpw.trans ((ms.next na a).trimHost_prefix _)
   obtain ⟨u, -, hu, hc⟩ := deepLeftMin_mem _ (ms.nextHosts_finite na a w.val)
@@ -242,9 +244,9 @@ theorem _root_.Set.not_forall_le_ncard_mem {K : Set ℕ} (hK : K.Finite) :
   lia
 
 /-- A new kid that is already an old node cannot be in the stable tree of the next step. -/
-theorem kidHost_not_mem [Finite State] (ms : MacroState State) (na : NA.Buchi State Symbol)
-    (a : Symbol) (u : ms.states) (h1 : ms.kidHost u ∈ ms.safraTree)
-    (h2 : ms.kidHost u ∈ Tree.maxLower (ms.next na a).trim.safraTree) : False := by
+theorem newHost_not_mem [Finite State] (ms : MacroState State) (na : NA.Buchi State Symbol)
+    (a : Symbol) (u : ms.states) (h1 : ms.newHost u ∈ ms.safraTree)
+    (h2 : ms.newHost u ∈ Tree.maxLower (ms.next na a).trim.safraTree) : False := by
   refine Set.not_forall_le_ncard_mem (K := Tree.kidsAt ms.safraTree (ms.host u)) ?_
     fun j hj ↦ ?_
   · refine (finite_range fun v : ms.states ↦ (ms.host v).getD (ms.host u).length 0).subset ?_
@@ -260,10 +262,10 @@ theorem kidHost_not_mem [Finite State] (ms : MacroState State) (na : NA.Buchi St
   · exact h1
 
 /-- If `s'` is accepting, its next host is `DeepLeft` of the kid host of any predecessor. -/
-theorem next_host_deepLeft_kidHost [Finite State] (ms : MacroState State)
+theorem next_host_deepLeft_newHost [Finite State] (ms : MacroState State)
     (na : NA.Buchi State Symbol) (a : Symbol) {s s' : State} (h : s ∈ ms.states)
     (h' : s' ∈ (ms.next na a).states) (htr : na.Tr s a s') (hacc : s' ∈ na.accept) :
-    DeepLeft ((ms.next na a).host ⟨s', h'⟩) (ms.kidHost ⟨s, h⟩) :=
+    DeepLeft ((ms.next na a).host ⟨s', h'⟩) (ms.newHost ⟨s, h⟩) :=
   le_deepLeftMin _ (ms.nextHosts_finite na a s') ⟨s, htr, h, .inr ⟨hacc, rfl⟩⟩
 
 /-- The next host of `s'` is `DeepLeft` of the host of any predecessor. -/
@@ -272,7 +274,7 @@ theorem next_host_deepLeft [Finite State] (ms : MacroState State)
     (h' : s' ∈ (ms.next na a).states) (htr : na.Tr s a s') :
     DeepLeft ((ms.next na a).host ⟨s', h'⟩) (ms.host ⟨s, h⟩) := by
   by_cases hacc : s' ∈ na.accept
-  · exact deepLeft_trans (ms.next_host_deepLeft_kidHost na a h h' htr hacc)
+  · exact deepLeft_trans (ms.next_host_deepLeft_newHost na a h h' htr hacc)
       (Or.inl (prefix_append _ _))
   · exact le_deepLeftMin _ (ms.nextHosts_finite na a s') ⟨s, htr, h, .inl ⟨hacc, rfl⟩⟩
 
@@ -294,7 +296,7 @@ theorem step_forward_host [Finite State] (ms : MacroState State) (na : NA.Buchi 
     refine Or.inl ⟨deepLeft_trans (Tree.packPath_deepLeft _ _) hm, fun hacc heq ↦ ?_⟩
     have hd := Tree.packPath_deepLeft (ms.next na a).trim.safraTree ((ms.next na a).host ⟨s', h'⟩)
     rw [heq] at hd
-    rcases deepLeft_trans hd (ms.next_host_deepLeft_kidHost na a h h' htr hacc) with hp | ⟨-, hnp⟩
+    rcases deepLeft_trans hd (ms.next_host_deepLeft_newHost na a h h' htr hacc) with hp | ⟨-, hnp⟩
     · exact absurd hp.length_le (by simp)
     · exact hnp (prefix_append _ _)
   · -- the host of `s'` is trimmed and the result becomes an accepting node
@@ -362,11 +364,11 @@ theorem step_backward_exists [Finite State] (ms : MacroState State)
     rcases (ms.next na a).trimHost_spec ((ms.next na a).host u) with ⟨h1, -⟩ | ⟨-, hnot, -⟩
     · exact hne h1.symm
     · exact hnot ⟨⟨s', h'⟩, hxm.symm.trans hyx'.symm⟩
-  · have hm : (ms.next na a).host ⟨s', h'⟩ = ms.kidHost ⟨s, hs⟩ := hm
+  · have hm : (ms.next na a).host ⟨s', h'⟩ = ms.newHost ⟨s, hs⟩ := hm
     refine ⟨?_, fun _ hna ↦ absurd hacc hna⟩
     rcases prefix_concat_iff.mp (hm ▸ hxt.trans htm) with hxe | hxp
     · subst hxe
-      exact (ms.kidHost_not_mem na a _ hx hxs).elim
+      exact (ms.newHost_not_mem na a _ hx hxs).elim
     · exact hxp
 
 end MacroState
