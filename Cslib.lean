@@ -44,8 +44,12 @@ public import Cslib.Computability.Automata.NA.Pair
 public import Cslib.Computability.Automata.NA.Preimage
 public import Cslib.Computability.Automata.NA.Prod
 public import Cslib.Computability.Automata.NA.Reverse
+public import Cslib.Computability.Automata.NA.SafraConstruction.Completeness
+public import Cslib.Computability.Automata.NA.SafraConstruction.Correctness
 public import Cslib.Computability.Automata.NA.SafraConstruction.DeepLeft
+public import Cslib.Computability.Automata.NA.SafraConstruction.Implementation
 public import Cslib.Computability.Automata.NA.SafraConstruction.SafraSpec
+public import Cslib.Computability.Automata.NA.SafraConstruction.Soundness
 public import Cslib.Computability.Automata.NA.SafraConstruction.Tree
 public import Cslib.Computability.Automata.NA.Sum
 public import Cslib.Computability.Automata.NA.ToDA
