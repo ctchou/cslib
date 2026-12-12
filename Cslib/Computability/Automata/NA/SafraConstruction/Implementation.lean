@@ -125,14 +125,10 @@ theorem trimHost_mem_trimmedHosts (ms : MacroState State) (s : ms.states)
     (h : ms.trimHost (ms.host s) ∉ range ms.host) : ms.trimHost (ms.host s) ∈ ms.trimmedHosts :=
   ⟨_, ⟨s, rfl⟩, rfl, fun he ↦ h ⟨s, he⟩⟩
 
-theorem trim_host (ms : MacroState State) (t : ms.trim.states) :
-    ms.trim.host t = ms.trimHost (ms.host t) :=
-  rfl
-
 /-- The hosts after trimming are closed under prefixes. -/
 theorem trim_host_prefix (ms : MacroState State) (t : ms.trim.states) {z : List ℕ}
     (hz : z <+: ms.trim.host t) : z ∈ range ms.trim.host := by
-  rw [trim_host] at hz
+  simp only [trim, Function.comp_def] at hz
   by_cases hzy : z = ms.trimHost (ms.host t)
   · exact ⟨t, hzy.symm⟩
   -- every prefix of `z` is an untrimmed host
@@ -149,7 +145,7 @@ theorem trim_host_prefix (ms : MacroState State) (t : ms.trim.states) {z : List 
 theorem trimmedHosts_not_lt (ms : MacroState State) {y : List ℕ} (hy : y ∈ ms.trimmedHosts)
     (t : ms.trim.states) (hyt : y <+: ms.trim.host t) : ms.trim.host t = y := by
   obtain ⟨x, -, rfl, hne⟩ := hy
-  rw [trim_host] at hyt ⊢
+  simp only [trim, Function.comp_def] at hyt ⊢
   rcases ms.trimHost_spec x with ⟨h1, -⟩ | ⟨-, hnot, -⟩
   · exact absurd h1.symm hne
   by_contra hne'
