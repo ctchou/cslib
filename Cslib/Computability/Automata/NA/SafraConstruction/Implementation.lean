@@ -126,15 +126,15 @@ theorem trimHost_mem_trimmedHosts (ms : MacroState State) (s : ms.states)
   ⟨_, ⟨s, rfl⟩, rfl, fun he ↦ h ⟨s, he⟩⟩
 
 /-- The hosts after trimming are closed under prefixes. -/
-theorem trim_host_prefix (ms : MacroState State) (t : ms.trim.states) {z : List ℕ}
-    (hz : z <+: ms.trim.host t) : z ∈ range ms.trim.host := by
+theorem trim_host_prefix_mem_range (ms : MacroState State) (s : ms.trim.states) {z : List ℕ}
+    (hz : z <+: ms.trim.host s) : z ∈ range ms.trim.host := by
   simp only [trim, Function.comp_def] at hz
-  by_cases hzy : z = ms.trimHost (ms.host t)
-  · exact ⟨t, hzy.symm⟩
+  by_cases hzy : z = ms.trimHost (ms.host s)
+  · exact ⟨s, hzy.symm⟩
   -- every prefix of `z` is an untrimmed host
   have hall : ∀ w, w <+: z → w ∈ range ms.host := by
     intro w hw
-    rcases ms.trimHost_spec (ms.host t) with ⟨h1, h2⟩ | ⟨-, -, h3⟩
+    rcases ms.trimHost_spec (ms.host s) with ⟨h1, h2⟩ | ⟨-, -, h3⟩
     · exact h2 w (hw.trans (h1 ▸ hz))
     · refine h3 w (hw.trans hz) fun hwy ↦ hzy ?_
       exact (hz.eq_of_length (le_antisymm hz.length_le (hwy ▸ hw.length_le)))
@@ -142,18 +142,19 @@ theorem trim_host_prefix (ms : MacroState State) (t : ms.trim.states) {z : List 
   exact ⟨u, (congrArg ms.trimHost hu).trans (ms.trimHost_eq_self hall)⟩
 
 /-- No host after trimming strictly extends a trimmed host. -/
-theorem trimmedHosts_not_lt (ms : MacroState State) {y : List ℕ} (hy : y ∈ ms.trimmedHosts)
-    (t : ms.trim.states) (hyt : y <+: ms.trim.host t) : ms.trim.host t = y := by
-  obtain ⟨x, -, rfl, hne⟩ := hy
-  simp only [trim, Function.comp_def] at hyt ⊢
-  rcases ms.trimHost_spec x with ⟨h1, -⟩ | ⟨-, hnot, -⟩
+theorem trimmedHosts_not_lt_host (ms : MacroState State) {x : List ℕ} (hx : x ∈ ms.trimmedHosts)
+    (s : ms.trim.states) (hxs : x <+: ms.trim.host s) : ms.trim.host s = x := by
+  obtain ⟨z, -, rfl, hne⟩ := hx
+  simp only [trim, Function.comp_def] at hxs ⊢
+  rcases ms.trimHost_spec z with ⟨h1, -⟩ | ⟨-, hnot, -⟩
   · exact absurd h1.symm hne
   by_contra hne'
-  rcases ms.trimHost_spec (ms.host t) with ⟨h1, h2⟩ | ⟨-, -, h3⟩
-  · exact hnot (h2 _ (h1 ▸ hyt))
-  · exact hnot (h3 _ hyt (Ne.symm hne'))
+  rcases ms.trimHost_spec (ms.host s) with ⟨h1, h2⟩ | ⟨-, -, h3⟩
+  · exact hnot (h2 _ (h1 ▸ hxs))
+  · exact hnot (h3 _ hxs (Ne.symm hne'))
 
-theorem trim_accept_leaves (ms : MacroState State) :
+/-- Accepting paths are leaves in the Safra tree. -/
+theorem trim_accept_leaves_safraTree (ms : MacroState State) :
     ms.trim.accept ⊆ Tree.leaves ms.trim.safraTree := by
   intro y hy
   refine ⟨?_, Set.eq_empty_iff_forall_notMem.2 fun k hk => ?_⟩
@@ -162,7 +163,7 @@ theorem trim_accept_leaves (ms : MacroState State) :
   · obtain ⟨_, ⟨t, rfl⟩, hyk⟩ := hk
     have hyt : y <+: ms.trim.host t := (prefix_append y [k]).trans hyk
     have := hyk.length_le
-    rw [ms.trimmedHosts_not_lt hy t hyt] at this
+    rw [ms.trimmedHosts_not_lt_host hy t hyt] at this
     simp at this
 
 noncomputable def pack (ms : MacroState State) : MacroState State where
@@ -193,12 +194,12 @@ theorem trim_pack_wellFormed (ms : MacroState State) : ms.trim.pack.WellFormed w
   host_surjOn_safraTree := by
     intro x hx
     obtain ⟨z, ⟨_, ⟨t, rfl⟩, hz⟩, rfl⟩ := ms.trim.pack_mem_safraTree.1 hx
-    obtain ⟨u, hu⟩ := ms.trim_host_prefix t hz
+    obtain ⟨u, hu⟩ := ms.trim_host_prefix_mem_range t hz
     exact ⟨u, trivial, by rw [← hu]; rfl⟩
   accept_leaves := by
     rintro _ ⟨y, hy, rfl⟩
     rw [ms.trim.pack_safraTree]
-    exact Tree.packPath_leaves _ (ms.trim_accept_leaves hy)
+    exact Tree.packPath_leaves _ (ms.trim_accept_leaves_safraTree hy)
   stableTree_le_safraTree :=
     ms.trim.pack_safraTree ▸ Tree.maxLower_le_pack _
 
