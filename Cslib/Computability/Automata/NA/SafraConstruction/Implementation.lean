@@ -28,6 +28,10 @@ noncomputable abbrev newHost (ms : MacroState State) (s : ms.states) : List ℕ 
   let host := ms.host s
   host ++ [(Tree.kidsAt ms.safraTree host).ncard]
 
+/-- `ms.nextHosts na a s'` is the set of all candidate Safra tree paths that a state `s'`
+that is a possible `na` next-state of a state `s ∈ ms.states` may have.  Basically `s'`
+inherits the host path of `s` if `s'` is not an accepting state, but otherwise becomes
+a new kid of that host. -/
 def nextHosts (ms : MacroState State) (na : NA.Buchi State Symbol) (a : Symbol)
     (s' : State) : Set (List ℕ) :=
   { x : List ℕ | ∃ s, na.Tr s a s' ∧
@@ -35,6 +39,8 @@ def nextHosts (ms : MacroState State) (na : NA.Buchi State Symbol) (a : Symbol)
       (s' ∉ na.accept ∧ x = ms.host ⟨s, h⟩) ∨
       (s' ∈ na.accept ∧ x = ms.newHost ⟨s, h⟩) }
 
+/-- `ms.nextHosts na a s'` is nonempty if `s'` is a possible `na` next-state of
+a state `s ∈ ms.states`. -/
 theorem nextHosts_nonempty (ms : MacroState State) (na : NA.Buchi State Symbol) (a : Symbol)
     (s' : State) (h : s' ∈ na.setImage ms.states a) : (ms.nextHosts na a s').Nonempty := by
   obtain ⟨s, hs, htr⟩ := LTS.mem_setImage.mp h
@@ -42,6 +48,7 @@ theorem nextHosts_nonempty (ms : MacroState State) (na : NA.Buchi State Symbol) 
   · exact ⟨ms.newHost ⟨s, hs⟩, s, htr, hs, .inr ⟨hacc, rfl⟩⟩
   · exact ⟨ms.host ⟨s, hs⟩, s, htr, hs, .inl ⟨hacc, rfl⟩⟩
 
+/-- `ms.nextHosts na a s'` is finite if `na` has only finitely many states. -/
 theorem nextHosts_finite [Finite State] (ms : MacroState State) (na : NA.Buchi State Symbol)
     (a : Symbol) (s' : State) : (ms.nextHosts na a s').Finite := by
   refine ((finite_range ms.host).union
@@ -50,12 +57,16 @@ theorem nextHosts_finite [Finite State] (ms : MacroState State) (na : NA.Buchi S
   · exact .inl ⟨⟨s, hs⟩, rfl⟩
   · exact .inr ⟨⟨s, hs⟩, rfl⟩
 
+/-- `minNextHost` selects the minimum path from `nextHosts` according to the `DeepLeft` order. -/
 noncomputable def minNextHost [Finite State] (ms : MacroState State) (na : NA.Buchi State Symbol)
     (a : Symbol) (s' : na.setImage ms.states a) : List ℕ :=
   let hfin := ms.nextHosts_finite na a s'.val
   let hne := ms.nextHosts_nonempty na a s'.val s'.property
   deepLeftMin _ hfin hne
 
+/-- `ms.next na a` is the first sub-step of the macro-automaton in the Safra construction.
+It computes the next-states as in the subset construction and keeps only a single
+`minNextHost` for each next-state. -/
 noncomputable def next [Finite State] (ms : MacroState State) (na : NA.Buchi State Symbol)
     (a : Symbol) : MacroState State where
   states := na.setImage ms.states a
@@ -64,22 +75,27 @@ noncomputable def next [Finite State] (ms : MacroState State) (na : NA.Buchi Sta
   stableTree := ms.stableTree
 
 open Classical in
+/-- `ms.trimHost x` returns the shortest prefix of `x` that is not the host of any state
+in `ms.states` if such a prefix exists, or `x` itself otherwise. -/
 noncomputable def trimHost (ms : MacroState State) (x : List ℕ) : List ℕ :=
   match x.inits.find? fun y ↦ ¬ y ∈ range ms.host with
   | some y => y
   | none => x
 
+/-- `ms.trimmedHosts` is the set of hosts of `ms.states` that are made shorter by `ms.trimHost`. -/
 def trimmedHosts (ms : MacroState State) : Set (List ℕ) :=
   { y | ∃ x ∈ range ms.host, ms.trimHost x = y ∧ x ≠ y }
 
+/-- `ms.trim na a` is the second sub-step of the macro-automaton in the Safra construction. Its
+ultimate effect is to re-establish `WellFormed.{host_surjOn_safraTree,accept_leaves}`. -/
 noncomputable def trim (ms : MacroState State) : MacroState State where
   states := ms.states
   host := ms.trimHost ∘ ms.host
   accept := ms.trimmedHosts
   stableTree := ms.stableTree
 
-/-- `trimHost x` is either `x` itself, when all prefixes of `x` are hosts, or the shortest prefix
-of `x` that is not a host. -/
+/-- `ms.trimHost x` is either `x` itself, when all prefixes of `x` are hosts, or
+the shortest prefix of `x` that is not a host. -/
 theorem trimHost_spec (ms : MacroState State) (x : List ℕ) :
     (ms.trimHost x = x ∧ ∀ z, z <+: x → z ∈ range ms.host) ∨
     (ms.trimHost x <+: x ∧ ms.trimHost x ∉ range ms.host ∧
@@ -87,32 +103,27 @@ theorem trimHost_spec (ms : MacroState State) (x : List ℕ) :
   unfold trimHost
   split
   next y h =>
-    refine .inr ⟨(mem_inits _ _).mp (mem_of_find?_eq_some h), by simpa using find?_some h,
-      fun z hz hne ↦ ?_⟩
-    obtain ⟨-, i, hi, hxi, hmin⟩ := find?_eq_some_iff_getElem.mp h
-    rw [getElem_inits] at hxi
-    subst hxi
-    have hzi : z.length < i := by grind [hz.length_le, hz.eq_of_length]
-    have hz' : x.inits[z.length] = z := by
-      grind [getElem_inits, prefix_iff_eq_take, hz.trans (take_prefix i x)]
-    simpa [hz'] using hmin z.length hzi
+    exact .inr ⟨find?_isPrefix h, by simpa using find?_some h,
+      fun z hz hne ↦ by simpa using false_of_isPrefix_find? h hz hne⟩
   next h => exact .inl ⟨rfl, fun z hz ↦ by simpa using find?_inits_eq_none h hz⟩
 
+/-- If all prefixes of `x` is a host, then `x` is not trimmed. -/
 theorem trimHost_eq_self (ms : MacroState State) {x : List ℕ}
     (h : ∀ z, z <+: x → z ∈ range ms.host) : ms.trimHost x = x := by
   rcases ms.trimHost_spec x with ⟨h1, -⟩ | ⟨h1, h2, -⟩
   · exact h1
   · exact absurd (h _ h1) h2
 
+/-- ms.trimHost x` is always a prefix of `x`. -/
 theorem trimHost_prefix (ms : MacroState State) (x : List ℕ) : ms.trimHost x <+: x := by
   rcases ms.trimHost_spec x with ⟨h1, -⟩ | ⟨h1, -, -⟩
   · exact (congrArg (· <+: x) h1).mpr (prefix_refl x)
   · exact h1
 
 /-- A host that is trimmed to a non-host yields a trimmed host. -/
-theorem trimHost_mem_trimmedHosts (ms : MacroState State) (u : ms.states)
-    (h : ms.trimHost (ms.host u) ∉ range ms.host) : ms.trimHost (ms.host u) ∈ ms.trimmedHosts :=
-  ⟨_, ⟨u, rfl⟩, rfl, fun he ↦ h ⟨u, he⟩⟩
+theorem trimHost_mem_trimmedHosts (ms : MacroState State) (s : ms.states)
+    (h : ms.trimHost (ms.host s) ∉ range ms.host) : ms.trimHost (ms.host s) ∈ ms.trimmedHosts :=
+  ⟨_, ⟨s, rfl⟩, rfl, fun he ↦ h ⟨s, he⟩⟩
 
 theorem trim_host (ms : MacroState State) (t : ms.trim.states) :
     ms.trim.host t = ms.trimHost (ms.host t) :=
