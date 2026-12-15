@@ -187,7 +187,7 @@ theorem deepLeftMin_mem (s : Set (List α)) (hf : s.Finite) (hne : s.Nonempty) :
     deepLeftMin s hf hne ∈ s :=
   Classical.choose_spec (deepLeft_min_exists s hf hne) |>.left
 
-theorem le_deepLeftMin (s : Set (List α)) (hf : s.Finite) {y : List α}
+theorem deepLeftMin_le (s : Set (List α)) (hf : s.Finite) {y : List α}
     (hy : y ∈ s) : DeepLeft (deepLeftMin s hf ⟨y, hy⟩) y :=
   Classical.choose_spec (deepLeft_min_exists s hf ⟨y, hy⟩) |>.right y hy
 

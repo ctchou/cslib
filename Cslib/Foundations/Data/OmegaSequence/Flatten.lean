@@ -185,6 +185,39 @@ theorem strictMono_flatten [Inhabited α] {f : ℕ → ℕ}
   have := segment_upper_bound hm h0 k
   grind
 
+/-- Two ways of fusing an infinite sequence of lists with matching endpoints. -/
+@[simp, scoped grind =]
+theorem cons_flatten_map_tail [Inhabited α] {ls : ωSequence (List α)} {ts : ωSequence α}
+    (h_ls : ∀ k, 1 < (ls k).length)
+    (h_ts : ∀ k, (ls k)[0]'(by grind) = ts k ∧ (ls k)[(ls k).length - 1]'(by grind) = ts (k + 1)) :
+    ts 0 ::ω (ls.map List.tail).flatten = (ls.map List.dropLast).flatten := by
+  have htpos (k : ℕ) : 0 < (ls.map List.tail k).length := by grind
+  have hdpos (k : ℕ) : 0 < (ls.map List.dropLast k).length := by grind
+  have hclen : (ls.map List.tail).cumLen = (ls.map List.dropLast).cumLen := by
+    ext k
+    induction k <;> simp_all [cumLen_succ]
+  ext i
+  obtain ⟨n, k, hk, rfl⟩ :
+      ∃ n k, k < (ls.map List.dropLast n).length ∧ i = (ls.map List.dropLast).cumLen n + k := by
+    obtain ⟨k, hk⟩ := Nat.exists_eq_add_of_le <|
+      segment_lower_bound (cumLen_strictMono hdpos) cumLen_zero i
+    refine ⟨segment (ls.map List.dropLast).cumLen i, k, ?_, hk⟩
+    grind [segment_upper_bound (cumLen_strictMono hdpos) cumLen_zero i]
+  rw [flatten_get_add _ hk hdpos]
+  simp only [get_map, List.getElem_dropLast]
+  rcases k with _ | k
+  · rcases n with _ | n
+    · simp [(h_ts 0).1]
+    · obtain ⟨m, hm⟩ := Nat.exists_eq_add_one_of_ne_zero (hdpos n).ne'
+      have hm' : m < (ls.map List.tail n).length := by grind
+      rw [Nat.add_zero, cumLen_succ, hm, ← Nat.add_assoc, get_succ_cons, ← hclen,
+        flatten_get_add _ hm' htpos]
+      have hm'' : m + 1 = (ls n).length - 1 := by grind
+      simp only [get_map, List.getElem_tail, (h_ts (n + 1)).1, ← (h_ts n).2, hm'']
+  · have hk' : k < (ls.map List.tail n).length := by grind
+    rw [← Nat.add_assoc, get_succ_cons, ← hclen, flatten_get_add _ hk' htpos]
+    simp
+
 end ωSequence
 
 end Cslib
