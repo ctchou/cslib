@@ -109,6 +109,17 @@ theorem OmegaExecution.flatten_execution' [Inhabited Label] [Inhabited State]
     · rw! [add_assoc, hk, ← cumLen_succ, (hexec n).last', hclen, flatten_get_cumLen _ hspos]
       simp [(hexec (n + 1)).start]
 
+/-- Concatenating an infinite sequence of finite executions, with an alternative explicit
+expression for the state sequence. -/
+theorem OmegaExecution.flatten_execution'' [Inhabited Label] [Inhabited State]
+    {ts : ωSequence State} {μls : ωSequence (List Label)} {sls : ωSequence (List State)}
+    (hexec : ∀ k, lts.Execution (ts k) (μls k) (ts (k + 1)) (sls k))
+    (hpos : ∀ k, 0 < (μls k).length) :
+    lts.OmegaExecution (ts 0 ::ω (sls.map List.tail).flatten) μls.flatten := by
+  rw [cons_flatten_map_tail (fun k ↦ by lia [(hexec k).length, hpos k])
+    (fun k ↦ ⟨(hexec k).start, (hexec k).last⟩)]
+  exact flatten_execution' hexec hpos
+
 open Nat in
 /-- Concatenating an infinite sequence of finite executions. -/
 theorem OmegaExecution.flatten_execution [Inhabited Label]

@@ -210,6 +210,11 @@ theorem comp {lts : LTS State Label} {s r t : State} {μs₁ μs₂ : List Label
   | refl => simpa [← h₂.head] using h₂
   | stepL htr he ih => exact (ih h₂).stepL htr
 
+theorem comp_tr {lts : LTS State Label} {s r t : State} {ss : List State}
+    {μs : List Label} {μ : Label} (he : lts.Execution s μs r ss) (ht : lts.Tr r μ t) :
+    lts.Execution s (μs ++ [μ]) t (ss ++ [t]) :=
+  he.comp (of_tr ht)
+
 /-- The states up to `ss[n]` form an execution. -/
 theorem take (he : lts.Execution s μs t ss) (n : ℕ) (hn : n < ss.length) :
     lts.Execution s (μs.take n) ss[n] (ss.take (n + 1)) := by
