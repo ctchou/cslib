@@ -35,8 +35,24 @@ section BetweenAccepts
 
 variable {ms : MacroState State} {as : List Symbol} {s : State} {x : List ℕ}
 
-/-- If `x` is stable throughout the run of `mda` from `ms` on `as`, then every state in the label
-of `x` at the end has a predecessor in the label of `x` at the start. -/
+/-- If `x` is stable throughout the run of `mda` from `ms` over `bs ++ [a]`, then it is stable
+throughout the run over `bs`, it is in the Safra tree at the end of that run, and it is in the
+stable tree after the final `a`-step. -/
+theorem stableOver_concat (hs : SafraSpec na mda) (hwf : ms.WellFormed) {bs : List Symbol}
+    {a : Symbol} (hst : x.IsStableOver mda ms (bs ++ [a])) :
+    x.IsStableOver mda ms bs ∧ x ∈ (mda.mtr ms bs).safraTree ∧
+      x ∈ (mda.tr (mda.mtr ms bs) a).stableTree := by
+  have hst' : x.IsStableOver mda ms bs :=
+    fun cs hcs ↦ hst cs (hcs.trans (List.prefix_append bs [a]))
+  refine ⟨hst', (hs.macro_mtr_wellFormed ms bs hwf).stableTree_le_safraTree
+    (hst' bs (List.prefix_refl bs)), ?_⟩
+  rw [← FLTS.mtr_concat_eq]
+  exact hst _ (List.prefix_refl _)
+
+/-- If `x` is stable throughout the run of `mda` over `as`, then any state `s` whose
+host is an extension of `x` at the end of the run has a predecessor state `s0` such that
+the host of `s0` is also an extension of `x` at the beginning of the run and there is an
+execution of `na` from `s0` to `s` over `as`. -/
 theorem backward_stable (hs : SafraSpec na mda) (hwf : ms.WellFormed)
     (hst : x.IsStableOver mda ms as)
     (h : s ∈ (mda.mtr ms as).states) (hx : x <+: (mda.mtr ms as).host ⟨s, h⟩) :
@@ -45,42 +61,26 @@ theorem backward_stable (hs : SafraSpec na mda) (hwf : ms.WellFormed)
   induction as using List.reverseRecOn generalizing s with
   | nil => exact ⟨s, h, hx, _, .refl s⟩
   | append_singleton bs a ih =>
-    have hst' : x.IsStableOver mda ms bs :=
-      fun bs' hbs' => hst bs' (hbs'.trans (List.prefix_append bs [a]))
-    have hwf' := hs.macro_mtr_wellFormed ms bs hwf
-    have hsafra : x ∈ (mda.mtr ms bs).safraTree :=
-      hwf'.stableTree_le_safraTree (hst' bs (List.prefix_refl bs))
-    have hst1 : x ∈ (mda.tr (mda.mtr ms bs) a).stableTree := by
-      rw [← FLTS.mtr_concat_eq]; exact hst _ (List.prefix_refl _)
+    obtain ⟨hst', hsafra, hst1⟩ := hs.stableOver_concat hwf hst
     revert h hx
     rw [FLTS.mtr_concat_eq]
     intro h hx
-    obtain ⟨s1, h1, htr, hx1, -⟩ := hs.tr_backward (mda.mtr ms bs) a hwf' h x hsafra hst1 hx
+    obtain ⟨s1, h1, htr, hx1, -⟩ :=
+      hs.tr_backward (mda.mtr ms bs) a (hs.macro_mtr_wellFormed ms bs hwf) h x hsafra hst1 hx
     obtain ⟨s0, h0, hx0, ss, hex⟩ := ih hst' h1 hx1
     exact ⟨s0, h0, hx0, _, hex.comp (LTS.Execution.of_tr htr)⟩
 
-/-- One step of the backward analysis: if `x` is stable at the last two macro states of the run of
-`mda` from `ms` on `bs ++ [a]`, and `s` is in the label of `x` at the end, with `s` hosted strictly
-below `x` or `x` accepting, then `s` has an `a`-predecessor `s1` in the label of `x` after `bs`,
+/-- One step of the backward analysis: if `x` is in the Safra tree of `ms` and in the stable tree
+after an `a`-step from `ms`, and `s` is in the label of `x` after the step, with `s` hosted strictly
+below `x` or `x` accepting, then `s` has an `a`-predecessor `s1` in the label of `x` in `ms`,
 which is hosted strictly below `x` unless `s` is an accepting state of `na`. -/
-theorem backward_step (hs : SafraSpec na mda) (hwf : ms.WellFormed)
-    {bs : List Symbol} {a : Symbol} (hst : x.IsStableOver mda ms (bs ++ [a]))
-    (h : s ∈ (mda.mtr ms (bs ++ [a])).states)
-    (hx : x <+: (mda.mtr ms (bs ++ [a])).host ⟨s, h⟩)
-    (hcond : x ≠ (mda.mtr ms (bs ++ [a])).host ⟨s, h⟩ ∨
-      x ∈ (mda.mtr ms (bs ++ [a])).accept) :
-    ∃ s1, ∃ h1 : s1 ∈ (mda.mtr ms bs).states, na.Tr s1 a s ∧
-      x <+: (mda.mtr ms bs).host ⟨s1, h1⟩ ∧
-      (x ≠ (mda.mtr ms bs).host ⟨s1, h1⟩ ∨ s ∈ na.accept) := by
-  have hwf' := hs.macro_mtr_wellFormed ms bs hwf
-  have hsafra : x ∈ (mda.mtr ms bs).safraTree :=
-    hwf'.stableTree_le_safraTree (hst bs (List.prefix_append bs [a]))
-  have hst1 : x ∈ (mda.tr (mda.mtr ms bs) a).stableTree := by
-    rw [← FLTS.mtr_concat_eq]; exact hst _ (List.prefix_refl _)
-  revert h hx hcond
-  rw [FLTS.mtr_concat_eq]
-  intro h hx hcond
-  obtain ⟨s1, h1, htr, hx1, hcase⟩ := hs.tr_backward (mda.mtr ms bs) a hwf' h x hsafra hst1 hx
+theorem backward_step (hs : SafraSpec na mda) (hwf : ms.WellFormed) {a : Symbol}
+    (hsafra : x ∈ ms.safraTree) (hst : x ∈ (mda.tr ms a).stableTree)
+    (h : s ∈ (mda.tr ms a).states) (hx : x <+: (mda.tr ms a).host ⟨s, h⟩)
+    (hcond : x ≠ (mda.tr ms a).host ⟨s, h⟩ ∨ x ∈ (mda.tr ms a).accept) :
+    ∃ s1, ∃ h1 : s1 ∈ ms.states, na.Tr s1 a s ∧ x <+: ms.host ⟨s1, h1⟩ ∧
+      (x ≠ ms.host ⟨s1, h1⟩ ∨ s ∈ na.accept) := by
+  obtain ⟨s1, h1, htr, hx1, hcase⟩ := hs.tr_backward ms a hwf h x hsafra hst hx
   refine ⟨s1, h1, htr, hx1, ?_⟩
   by_contra! hc
   obtain ⟨heq, hna⟩ := hc
@@ -101,9 +101,12 @@ theorem backward_below (hs : SafraSpec na mda) (hwf : ms.WellFormed)
   induction as using List.reverseRecOn generalizing s with
   | nil => exact absurd (ms.leaf_prefix_eq_self h (hwf.accept_leaves hacc) hx).symm hne
   | append_singleton bs a ih =>
-    obtain ⟨s1, h1, htr, hx1, hcase⟩ := hs.backward_step hwf hst h hx (.inl hne)
-    have hst' : x.IsStableOver mda ms bs :=
-      fun cs hcs => hst cs (hcs.trans (List.prefix_append bs [a]))
+    obtain ⟨hst', hsafra, hst1⟩ := hs.stableOver_concat hwf hst
+    revert h hx hne
+    rw [FLTS.mtr_concat_eq]
+    intro h hx hne
+    obtain ⟨s1, h1, htr, hx1, hcase⟩ :=
+      hs.backward_step (hs.macro_mtr_wellFormed ms bs hwf) hsafra hst1 h hx (.inl hne)
     rcases hcase with hne1 | hfin
     · obtain ⟨s0, h0, hx0, ss, hex, t, ht, hts⟩ := ih hst' h1 hx1 hne1
       exact ⟨s0, h0, hx0, _, hex.comp_tr htr, t, ht,
@@ -124,9 +127,12 @@ theorem backward_accept (hs : SafraSpec na mda) (hwf : ms.WellFormed)
       ∃ ss, na.Execution s0 as s ss ∧ ∃ t ∈ na.accept, t ∈ ss.tail := by
   obtain ⟨bs, a, rfl⟩ : ∃ bs a, as = bs ++ [a] :=
     ⟨as.dropLast, as.getLast hne, (List.dropLast_append_getLast hne).symm⟩
-  obtain ⟨s1, h1, htr, hx1, hcase⟩ := hs.backward_step hwf hst h hx (.inr hacc')
-  have hst' : x.IsStableOver mda ms bs :=
-    fun cs hcs => hst cs (hcs.trans (List.prefix_append bs [a]))
+  obtain ⟨hst', hsafra, hst1⟩ := hs.stableOver_concat hwf hst
+  revert h hx hacc'
+  rw [FLTS.mtr_concat_eq]
+  intro h hx hacc'
+  obtain ⟨s1, h1, htr, hx1, hcase⟩ :=
+    hs.backward_step (hs.macro_mtr_wellFormed ms bs hwf) hsafra hst1 h hx (.inr hacc')
   rcases hcase with hne1 | hfin
   · obtain ⟨s0, h0, hx0, ss, hex, t, ht, hts⟩ := hs.backward_below hwf hst' hacc h1 hx1 hne1
     exact ⟨s0, h0, hx0, _, hex.comp_tr htr, t, ht,
