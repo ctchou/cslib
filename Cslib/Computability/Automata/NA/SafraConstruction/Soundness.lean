@@ -29,10 +29,10 @@ def IsStableOver (x : List ℕ) (mda : DA.Rabin (MacroState State) Symbol)
   ∀ bs, bs <+: as → x ∈ (mda.mtr ms bs).stableTree
 
 theorem IsStableOver.concat {x : List ℕ} {mda : DA.Rabin (MacroState State) Symbol}
-    {ms : MacroState State} {bs : List Symbol} {a : Symbol}
-    (hst : x.IsStableOver mda ms (bs ++ [a])) :
-    x.IsStableOver mda ms bs ∧ x ∈ (mda.tr (mda.mtr ms bs) a).stableTree := by
-  refine ⟨fun cs hcs ↦ hst cs (hcs.trans (prefix_append bs [a])), ?_⟩
+    {ms : MacroState State} {as : List Symbol} {a : Symbol}
+    (hst : x.IsStableOver mda ms (as ++ [a])) :
+    x.IsStableOver mda ms as ∧ x ∈ (mda.tr (mda.mtr ms as) a).stableTree := by
+  refine ⟨fun cs hcs ↦ hst cs (hcs.trans (prefix_append as [a])), ?_⟩
   rw [← FLTS.mtr_concat_eq]
   exact hst _ (prefix_refl _)
 
@@ -111,11 +111,11 @@ theorem backward_below (hs : SafraSpec na mda) (hwf : ms.WellFormed)
       hs.backward_step hwf' hsafra hst1 h hx (.inl hne)
     rcases hcase with hne1 | hfin
     · obtain ⟨s0, h0, hx0, ss, hex, t, ht, hts⟩ := ih hst' h1 hx1 hne1
-      exact ⟨s0, h0, hx0, _, hex.comp_tr htr, t, ht,
+      exact ⟨s0, h0, hx0, _, hex.concat htr, t, ht,
         List.tail_append_of_ne_nil hex.ss_ne_nil ▸ List.mem_append_left _ hts⟩
     · obtain ⟨s0, h0, hx0, ss, hex⟩ := hs.backward_stable hwf hst' h1 hx1
       exact ⟨s0, h0, ms.leaf_prefix_eq_self h0 (hwf.accept_leaves hacc) hx0,
-        _, hex.comp_tr htr, s, hfin, List.tail_append_singleton_of_ne_nil hex.ss_ne_nil ▸
+        _, hex.concat htr, s, hfin, List.tail_append_singleton_of_ne_nil hex.ss_ne_nil ▸
           List.mem_append_right _ (List.mem_singleton_self s)⟩
 
 /-- If `x` is accepting at `ms` and at the end of a nonempty run of `mda` from `ms` on `as`, and
@@ -139,11 +139,11 @@ theorem backward_accept (hs : SafraSpec na mda) (hwf : ms.WellFormed)
     hs.backward_step hwf' hsafra hst1 h hx (.inr hacc')
   rcases hcase with hne1 | hfin
   · obtain ⟨s0, h0, hx0, ss, hex, t, ht, hts⟩ := hs.backward_below hwf hst' hacc h1 hx1 hne1
-    exact ⟨s0, h0, hx0, _, hex.comp_tr htr, t, ht,
+    exact ⟨s0, h0, hx0, _, hex.concat htr, t, ht,
       List.tail_append_of_ne_nil hex.ss_ne_nil ▸ List.mem_append_left _ hts⟩
   · obtain ⟨s0, h0, hx0, ss, hex⟩ := hs.backward_stable hwf hst' h1 hx1
     exact ⟨s0, h0, ms.leaf_prefix_eq_self h0 (hwf.accept_leaves hacc) hx0,
-      _, hex.comp_tr htr, s, hfin, List.tail_append_singleton_of_ne_nil hex.ss_ne_nil ▸
+      _, hex.concat htr, s, hfin, List.tail_append_singleton_of_ne_nil hex.ss_ne_nil ▸
         List.mem_append_right _ (List.mem_singleton_self s)⟩
 
 end BetweenAccepts
