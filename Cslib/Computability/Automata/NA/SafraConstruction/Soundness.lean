@@ -94,10 +94,11 @@ theorem backward_step (hs : SafraSpec na mda) (hwf : ms.WellFormed)
 
 /-- Suppos that `x` is stable over an `mda`-run over `as`, `x` is an accepting path before the run,
 `x` is extended by the host of `s` after the run, and either `x` is strictly extended by the host
-of `s` or is an accepting path after the run.  Then there is a predecessor state `s0` such that
-the host of `s0` extends `x` and there is an `na`-execution from `s0` to `s` which contains an
-accepting state ≠ `s0`. -/
-theorem backward_accept (hs : SafraSpec na mda) (hwf : ms.WellFormed)
+of `s` or is an accepting path after the run and `as` is not il.  Then there is a predecessor state
+`s0` such that the host of `s0` extends `x` and there is an `na`-execution from `s0` to `s` which
+contains an accepting state ≠ `s0`.  The assumption `hcond` is complicated only because this
+allows the inductive proof to work. -/
+theorem backward_accept' (hs : SafraSpec na mda) (hwf : ms.WellFormed)
     (hst : x.IsStableOver mda ms as) (hacc : x ∈ ms.accept)
     (hx : x.ExtendedByHost (mda.mtr ms as) s)
     (hcond : x ≠ (mda.mtr ms as).host ⟨s, hx.mem_states⟩ ∨ as ≠ [] ∧ x ∈ (mda.mtr ms as).accept) :
@@ -127,14 +128,24 @@ theorem backward_accept (hs : SafraSpec na mda) (hwf : ms.WellFormed)
         List.tail_append_singleton_of_ne_nil hex.ss_ne_nil ▸
           List.mem_append_right _ (List.mem_singleton_self s)⟩
 
+/-- This theorem is the special case of `backward_accept'` which is actually used later.
+It asserts the existence of an `na`-execution containing an accepting state corresponding to an
+`mda`-execution over which a path `x` is stable and is accepting at the beginning and the end. -/
+theorem backward_accept (hs : SafraSpec na mda) (hwf : ms.WellFormed)
+    (hst : x.IsStableOver mda ms as) (hacc : x ∈ ms.accept)
+    (hx : x.ExtendedByHost (mda.mtr ms as) s)
+    (hne : as ≠ []) (hacc' : x ∈ (mda.mtr ms as).accept) :
+    ∃ s0, x.ExtendedByHost ms s0 ∧
+      ∃ ss, na.Execution s0 as s ss ∧ ∃ t ∈ na.accept, t ∈ ss.tail :=
+  hs.backward_accept' hwf hst hacc hx (.inr ⟨hne, hacc'⟩)
+
 end BetweenAccepts
 
 section InfiniteAccepts
 
 variable {as : ωSequence Symbol}
 
-theorem accept_infinitely
-    (hs : SafraSpec na mda) (ha : Accepts mda as) :
+theorem accept_infinitely (hs : SafraSpec na mda) (ha : Accepts mda as) :
     ∃ (x : List ℕ) (f : ℕ → ℕ), StrictMono f ∧
       ∀ k, let ms_k := mda.mtr mda.start (as.extract 0 (f k))
         x ∈ ms_k.accept ∧ x.IsStableOver mda ms_k (as.extract (f k) (f (k + 1))) := by
@@ -197,7 +208,7 @@ theorem acceptMS_backward (hs : SafraSpec na mda) (ha : Accepts mda as) (k : ℕ
   intro h hx hacc'
   have hwf : (hs.acceptMS ha k).WellFormed := hs.macro_mtr_wellFormed _ _ hs.start_wellFormed
   obtain ⟨s0, hx0, hrest⟩ := hs.backward_accept hwf (hspec k).2 (hspec k).1
-    ⟨h, hx ▸ List.prefix_refl _⟩ (.inr ⟨by simpa using hlt, hacc'⟩)
+    ⟨h, hx ▸ List.prefix_refl _⟩ (by simpa using hlt) hacc'
   exact ⟨s0, hx0.mem_states, (hs.acceptMS ha k).leaf_prefix_eq_self hx0.mem_states
     (hwf.accept_leaves (hspec k).1) hx0.prefix_host, hrest⟩
 
