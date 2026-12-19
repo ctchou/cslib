@@ -54,10 +54,9 @@ section BetweenAccepts
 
 variable {ms : MacroState State} {as : List Symbol} {s : State} {x : List ℕ}
 
-/-- If `x` is stable throughout the run of `mda` over `as`, then any state `s` whose
-host is an extension of `x` at the end of the run has a predecessor state `s0` such that
-the host of `s0` is also an extension of `x` at the beginning of the run and there is an
-execution of `na` from `s0` to `s` over `as`. -/
+/-- If `x` is stable throughout the run of `mda` over `as`, then any state `s` whose host extends
+`x` at the end of the run has a predecessor state `s0` such that the host of `s0` extends `x`
+at the beginning of the run and there is an execution of `na` from `s0` to `s` over `as`. -/
 theorem backward_stable (hs : SafraSpec na mda) (hwf : ms.WellFormed)
     (hst : x.IsStableOver mda ms as) (hx : x.ExtendedByHost (mda.mtr ms as) s) :
     ∃ s0, x.ExtendedByHost ms s0 ∧ ∃ ss, na.Execution s0 as s ss := by
@@ -73,19 +72,20 @@ theorem backward_stable (hs : SafraSpec na mda) (hwf : ms.WellFormed)
     obtain ⟨s0, hx0, ss, hex⟩ := ih hst' ⟨h1, hx1⟩
     exact ⟨s0, hx0, _, hex.concat htr⟩
 
-/-- One step of the backward analysis: if `x` is in the Safra tree of `ms` and in the stable tree
-after an `a`-step from `ms`, and `s` is in the label of `x` after the step, with `s` hosted strictly
-below `x` or `x` accepting, then `s` has an `a`-predecessor `s1` in the label of `x` in `ms`,
-which is hosted strictly below `x` unless `s` is an accepting state of `na`. -/
-theorem backward_step (hs : SafraSpec na mda) (hwf : ms.WellFormed) {a : Symbol}
-    (hsafra : x ∈ ms.safraTree) (hst : x ∈ (mda.tr ms a).stableTree)
-    (hx : x.ExtendedByHost (mda.tr ms a) s)
+/-- This is a technical lemma for one step of execution:
+Suppos that after an `a`-step of `mda`, `x` is in the stable tree and extended by the host of
+`s`, and either `x` is strictly extended by the host of `s` or `x` is an accepting path in `mda`.
+Then `na` also has an `a`-step whose starting state `s0` has a host extending `x`, and
+either `x` is strictly extended by the host of `s0` or `s` is an accepting state of `na`. -/
+lemma backward_step (hs : SafraSpec na mda) (hwf : ms.WellFormed)
+    (hsafra : x ∈ ms.safraTree) {a : Symbol}
+    (hst : x ∈ (mda.tr ms a).stableTree) (hx : x.ExtendedByHost (mda.tr ms a) s)
     (hcond : x ≠ (mda.tr ms a).host ⟨s, hx.mem_states⟩ ∨ x ∈ (mda.tr ms a).accept) :
-    ∃ s1, ∃ hx1 : x.ExtendedByHost ms s1, na.Tr s1 a s ∧
-      (x ≠ ms.host ⟨s1, hx1.mem_states⟩ ∨ s ∈ na.accept) := by
-  obtain ⟨s1, h1, htr, hx1, hcase⟩ :=
+    ∃ s0, ∃ hx0 : x.ExtendedByHost ms s0, na.Tr s0 a s ∧
+      (x ≠ ms.host ⟨s0, hx0.mem_states⟩ ∨ s ∈ na.accept) := by
+  obtain ⟨s0, h0, htr, hx0, hcase⟩ :=
     hs.tr_backward ms a hwf hx.mem_states x hsafra hst hx.prefix_host
-  refine ⟨s1, ⟨h1, hx1⟩, htr, ?_⟩
+  refine ⟨s0, ⟨h0, hx0⟩, htr, ?_⟩
   by_contra! hc
   obtain ⟨heq, hna⟩ := hc
   obtain ⟨hhost, hacc⟩ := hcase heq hna
