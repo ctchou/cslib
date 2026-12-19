@@ -72,12 +72,11 @@ theorem backward_stable (hs : SafraSpec na mda) (hwf : ms.WellFormed)
     obtain ⟨s0, hx0, ss, hex⟩ := ih hst' ⟨h1, hx1⟩
     exact ⟨s0, hx0, _, hex.concat htr⟩
 
-/-- This is a technical lemma for one step of execution:
-Suppos that after an `a`-step of `mda`, `x` is in the stable tree and extended by the host of
+/-- Suppos that after an `a`-step of `mda`, `x` is in the stable tree and extended by the host of
 `s`, and either `x` is strictly extended by the host of `s` or `x` is an accepting path in `mda`.
 Then `na` also has an `a`-step whose starting state `s0` has a host extending `x`, and
 either `x` is strictly extended by the host of `s0` or `s` is an accepting state of `na`. -/
-lemma backward_step (hs : SafraSpec na mda) (hwf : ms.WellFormed)
+theorem backward_step (hs : SafraSpec na mda) (hwf : ms.WellFormed)
     (hsafra : x ∈ ms.safraTree) {a : Symbol}
     (hst : x ∈ (mda.tr ms a).stableTree) (hx : x.ExtendedByHost (mda.tr ms a) s)
     (hcond : x ≠ (mda.tr ms a).host ⟨s, hx.mem_states⟩ ∨ x ∈ (mda.tr ms a).accept) :
@@ -93,60 +92,40 @@ lemma backward_step (hs : SafraSpec na mda) (hwf : ms.WellFormed)
   · exact hne hhost
   · exact hacc hin
 
-/-- If `x` is accepting (hence a leaf) at `ms` and stable throughout the run of `mda` from `ms` on
-`as`, then every state hosted strictly below `x` at the end is reached from the label of `x` at the
-start by an execution that visits an accepting state of `na` after its first state. -/
-theorem backward_below (hs : SafraSpec na mda) (hwf : ms.WellFormed)
+/-- Suppos that `x` is stable over an `mda`-run over `as`, `x` is an accepting path before the run,
+`x` is extended by the host of `s` after the run, and either `x` is strictly extended by the host
+of `s` or is an accepting path after the run.  Then there is a predecessor state `s0` such that
+the host of `s0` extends `x` and there is an `na`-execution from `s0` to `s` which contains an
+accepting state ≠ `s0`. -/
+theorem backward_accept (hs : SafraSpec na mda) (hwf : ms.WellFormed)
     (hst : x.IsStableOver mda ms as) (hacc : x ∈ ms.accept)
     (hx : x.ExtendedByHost (mda.mtr ms as) s)
-    (hne : x ≠ (mda.mtr ms as).host ⟨s, hx.mem_states⟩) :
+    (hcond : x ≠ (mda.mtr ms as).host ⟨s, hx.mem_states⟩ ∨ as ≠ [] ∧ x ∈ (mda.mtr ms as).accept) :
     ∃ s0, x.ExtendedByHost ms s0 ∧
       ∃ ss, na.Execution s0 as s ss ∧ ∃ t ∈ na.accept, t ∈ ss.tail := by
   induction as using List.reverseRecOn generalizing s with
   | nil =>
-    exact absurd (ms.leaf_prefix_eq_self hx.mem_states (hwf.accept_leaves hacc)
-      hx.prefix_host).symm hne
+    rcases hcond with hne | ⟨hne, -⟩
+    · exact absurd (ms.leaf_prefix_eq_self hx.mem_states (hwf.accept_leaves hacc)
+        hx.prefix_host).symm hne
+    · exact absurd rfl hne
   | append_singleton bs a ih =>
     obtain ⟨hst', hst1⟩ := hst.concat
     have hwf' := hs.macro_mtr_wellFormed ms bs hwf
     have hsafra := hwf'.stableTree_le_safraTree (hst' bs (List.prefix_refl bs))
-    revert hx hne
+    revert hx hcond
     rw [FLTS.mtr_concat_eq]
-    intro hx hne
-    obtain ⟨s1, hx1, htr, hcase⟩ := hs.backward_step hwf' hsafra hst1 hx (.inl hne)
+    intro hx hcond
+    obtain ⟨s1, hx1, htr, hcase⟩ :=
+      hs.backward_step hwf' hsafra hst1 hx (hcond.imp_right And.right)
     rcases hcase with hne1 | hfin
-    · obtain ⟨s0, hx0, ss, hex, t, ht, hts⟩ := ih hst' hx1 hne1
+    · obtain ⟨s0, hx0, ss, hex, t, ht, hts⟩ := ih hst' hx1 (.inl hne1)
       exact ⟨s0, hx0, _, hex.concat htr, t, ht,
         List.tail_append_of_ne_nil hex.ss_ne_nil ▸ List.mem_append_left _ hts⟩
     · obtain ⟨s0, hx0, ss, hex⟩ := hs.backward_stable hwf hst' hx1
       exact ⟨s0, hx0, _, hex.concat htr, s, hfin,
         List.tail_append_singleton_of_ne_nil hex.ss_ne_nil ▸
           List.mem_append_right _ (List.mem_singleton_self s)⟩
-
-/-- If `x` is accepting at `ms` and at the end of a nonempty run of `mda` from `ms` on `as`, and
-stable throughout, then every state in the label of `x` at the end is reached from the label of `x`
-at the start by an execution that visits an accepting state of `na` after its first state. -/
-theorem backward_accept (hs : SafraSpec na mda) (hwf : ms.WellFormed)
-    (hst : x.IsStableOver mda ms as) (hacc : x ∈ ms.accept)
-    (hx : x.ExtendedByHost (mda.mtr ms as) s)
-    (hne : as ≠ []) (hacc' : x ∈ (mda.mtr ms as).accept) :
-    ∃ s0, x.ExtendedByHost ms s0 ∧
-      ∃ ss, na.Execution s0 as s ss ∧ ∃ t ∈ na.accept, t ∈ ss.tail := by
-  obtain ⟨bs, a, rfl⟩ : ∃ bs a, as = bs ++ [a] :=
-    ⟨as.dropLast, as.getLast hne, (List.dropLast_append_getLast hne).symm⟩
-  obtain ⟨hst', hst1⟩ := hst.concat
-  have hwf' := hs.macro_mtr_wellFormed ms bs hwf
-  have hsafra := hwf'.stableTree_le_safraTree (hst' bs (List.prefix_refl bs))
-  rw [FLTS.mtr_concat_eq] at hx hacc'
-  obtain ⟨s1, hx1, htr, hcase⟩ := hs.backward_step hwf' hsafra hst1 hx (.inr hacc')
-  rcases hcase with hne1 | hfin
-  · obtain ⟨s0, hx0, ss, hex, t, ht, hts⟩ := hs.backward_below hwf hst' hacc hx1 hne1
-    exact ⟨s0, hx0, _, hex.concat htr, t, ht,
-      List.tail_append_of_ne_nil hex.ss_ne_nil ▸ List.mem_append_left _ hts⟩
-  · obtain ⟨s0, hx0, ss, hex⟩ := hs.backward_stable hwf hst' hx1
-    exact ⟨s0, hx0, _, hex.concat htr, s, hfin,
-      List.tail_append_singleton_of_ne_nil hex.ss_ne_nil ▸
-        List.mem_append_right _ (List.mem_singleton_self s)⟩
 
 end BetweenAccepts
 
@@ -218,7 +197,7 @@ theorem acceptMS_backward (hs : SafraSpec na mda) (ha : Accepts mda as) (k : ℕ
   intro h hx hacc'
   have hwf : (hs.acceptMS ha k).WellFormed := hs.macro_mtr_wellFormed _ _ hs.start_wellFormed
   obtain ⟨s0, hx0, hrest⟩ := hs.backward_accept hwf (hspec k).2 (hspec k).1
-    ⟨h, hx ▸ List.prefix_refl _⟩ (by simpa using hlt) hacc'
+    ⟨h, hx ▸ List.prefix_refl _⟩ (.inr ⟨by simpa using hlt, hacc'⟩)
   exact ⟨s0, hx0.mem_states, (hs.acceptMS ha k).leaf_prefix_eq_self hx0.mem_states
     (hwf.accept_leaves (hspec k).1) hx0.prefix_host, hrest⟩
 
